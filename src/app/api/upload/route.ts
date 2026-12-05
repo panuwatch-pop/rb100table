@@ -2,6 +2,17 @@ import { NextRequest, NextResponse } from 'next/server';
 import path from 'path';
 import fs from 'fs';
 
+function resolvePersistentUploadsRoot(): string {
+  if (process.env.DATA_DIR) {
+    return path.join(process.env.DATA_DIR, 'uploads');
+  }
+  const cwd = process.cwd();
+  if (cwd.endsWith(path.join('.next', 'standalone'))) {
+    return path.join(path.resolve(cwd, '..', '..'), 'data', 'uploads');
+  }
+  return path.join(cwd, 'data', 'uploads');
+}
+
 export async function POST(req: NextRequest) {
   try {
     const formData = await req.formData();
@@ -14,18 +25,32 @@ export async function POST(req: NextRequest) {
     const bytes = await file.arrayBuffer();
     const buffer = Buffer.from(bytes);
 
-    const requestedFolder = formData.get('folder') as string;
-    const folder = requestedFolder === 'qr' ? 'qr' : requestedFolder === 'shirts' ? 'shirts' : 'slips';
-    const uploadsDir = path.join(process.cwd(), 'public', 'uploads', folder);
-    if (!fs.existsSync(uploadsDir)) {
-      fs.mkdirSync(uploadsDir, { recursive: true });
-    }
+    const requestedFolder = (formData.get('folder') as string) || '';
+    const allowedFolders = new Set(['qr', 'shirts', 'cups', 'slips']);
+    const folder = allowedFolders.has(requestedFolder) ? requestedFolder : 'slips';
 
     const safeFilename = `${Date.now()}-${file.name.replace(/[^a-zA-Z0-9.-]/g, '_')}`;
-    const filePath = path.join(uploadsDir, safeFilename);
-    fs.writeFileSync(filePath, buffer);
 
-    const fileUrl = `/uploads/${folder}/${safeFilename}`;
+    // 1. Save to persistent data/uploads/<folder> (outside .next, survives deploys/rebuilds)
+    const persistentDir = path.join(/*turbopackIgnore: true*/ resolvePersistentUploadsRoot(), folder);
+    if (!fs.existsSync(/*turbopackIgnore: true*/ persistentDir)) {
+      fs.mkdirSync(/*turbopackIgnore: true*/ persistentDir, { recursive: true });
+    }
+    fs.writeFileSync(/*turbopackIgnore: true*/ path.join(persistentDir, safeFilename), buffer);
+
+    // 2. Also mirror to public/uploads/<folder> for compatibility
+    try {
+      const publicDir = path.join(process.cwd(), 'public', 'uploads', folder);
+      if (!fs.existsSync(publicDir)) {
+        fs.mkdirSync(publicDir, { recursive: true });
+      }
+      fs.writeFileSync(path.join(publicDir, safeFilename), buffer);
+    } catch {
+      // Ignore secondary mirror errors
+    }
+
+    // Serve via /api/uploads/... so Next.js standalone / Plesk Nginx always serves newly uploaded files immediately
+    const fileUrl = `/api/uploads/${folder}/${safeFilename}`;
 
     return NextResponse.json({
       success: true,

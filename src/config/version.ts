@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v1.3.8';
+export const APP_VERSION = 'v1.3.9';
 export const APP_RELEASE_DATE = '2026-12-05';
 
 export interface VersionHistoryItem {
@@ -8,6 +8,14 @@ export interface VersionHistoryItem {
 }
 
 export const VERSION_HISTORY: VersionHistoryItem[] = [
+  {
+    version: 'v1.3.9',
+    date: '2026-12-05',
+    changes: [
+      'แก้ไขปัญหารูปภาพที่อัปโหลด (รูปแก้ว, รูปเสื้อ, สลิป, QR Code) ไม่แสดงผลบน Next.js Standalone / Plesk โดยเพิ่ม API route /api/uploads/[...path] และ rewrite จาก /uploads/*',
+      'ย้ายที่เก็บไฟล์อัปโหลดถาวรไปยัง data/uploads/ นอกโฟลเดอร์ .next พร้อมรองรับโฟลเดอร์ cups เพื่อให้รูปภาพแสดงผลทันทีและไม่หายเมื่อ Build หรือ Deploy ใหม่'
+    ]
+  },
   {
     version: 'v1.3.8',
     date: '2026-12-05',
