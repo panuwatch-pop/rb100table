@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v1.3.10';
+export const APP_VERSION = 'v1.3.11';
 export const APP_RELEASE_DATE = '2026-12-05';
 
 export interface VersionHistoryItem {
@@ -8,6 +8,14 @@ export interface VersionHistoryItem {
 }
 
 export const VERSION_HISTORY: VersionHistoryItem[] = [
+  {
+    version: 'v1.3.11',
+    date: '2026-12-05',
+    changes: [
+      'ย้ายป้ายแสดงจำนวนโต๊ะ (โต๊ะว่าง / มัดจำแล้ว / ชำระครบ) ออกจากแถบหัวเว็บหน้าหลัก ไปแสดงในแดชบอร์ดผู้ดูแลระบบ (Admin)',
+      'ออกแบบแถบเมนูหลักบน Navbar ใหม่เป็น 3 ปุ่มใหญ่สะดุดตา (ผังโต๊ะ & จองโต๊ะ, สั่งซื้อเสื้อ 300 บ., สั่งซื้อแก้ว ใหม่!) รองรับทั้งมือถือและคอมพิวเตอร์อย่างชัดเจน'
+    ]
+  },
   {
     version: 'v1.3.10',
     date: '2026-12-05',

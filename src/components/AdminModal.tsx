@@ -1226,7 +1226,39 @@ export default function AdminModal({
           /* LOGGED IN DASHBOARD */
           <div className="flex-1 flex flex-col overflow-hidden">
             {/* Stats Cards Row */}
-            <div className="p-4 sm:p-5 bg-slate-50 border-b border-slate-200 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+            <div className="p-4 sm:p-5 bg-slate-50 border-b border-slate-200 space-y-3 text-xs">
+              {/* Table Status Counts (Moved from public Navbar to Admin) */}
+              <div className="grid grid-cols-3 gap-2.5">
+                <div className="px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between">
+                  <div className="flex items-center gap-1.5 text-emerald-800 font-semibold text-[11px] sm:text-xs">
+                    <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+                    <span>โต๊ะว่าง</span>
+                  </div>
+                  <div className="text-sm sm:text-base font-black text-emerald-700">
+                    {stats.available_tables} <span className="text-[10px] font-semibold">โต๊ะ</span>
+                  </div>
+                </div>
+                <div className="px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between">
+                  <div className="flex items-center gap-1.5 text-amber-800 font-semibold text-[11px] sm:text-xs">
+                    <span className="w-2 h-2 rounded-full bg-amber-500"></span>
+                    <span>มัดจำแล้ว</span>
+                  </div>
+                  <div className="text-sm sm:text-base font-black text-amber-700">
+                    {stats.reserved_tables} <span className="text-[10px] font-semibold">โต๊ะ</span>
+                  </div>
+                </div>
+                <div className="px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 flex items-center justify-between">
+                  <div className="flex items-center gap-1.5 text-rose-800 font-semibold text-[11px] sm:text-xs">
+                    <span className="w-2 h-2 rounded-full bg-rose-500"></span>
+                    <span>ชำระครบ</span>
+                  </div>
+                  <div className="text-sm sm:text-base font-black text-rose-700">
+                    {stats.paid_tables} <span className="text-[10px] font-semibold">โต๊ะ</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-xs">
                 <span className="text-slate-500 text-[11px]">ยอดจองรวมทั้งงาน</span>
                 <div className="text-base font-bold text-slate-900 mt-0.5">
@@ -1274,6 +1306,7 @@ export default function AdminModal({
                     <span>{backupLoading ? '...' : '.DB'}</span>
                   </button>
                 </div>
+              </div>
               </div>
             </div>
 
