@@ -119,6 +119,28 @@ export default function CupShop({ onBackToMap }: CupShopProps) {
     });
   };
 
+  const setExactQuantity = (cup: CupType, variant: string, exactQty: number) => {
+    const key = `${cup.id}-${variant}`;
+    const safeQty = Math.max(0, Math.min(999, Math.floor(exactQty) || 0));
+    setCartItems(prev => {
+      if (safeQty <= 0) {
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      }
+      return {
+        ...prev,
+        [key]: {
+          cup_type_id: cup.id,
+          cup_name: cup.name,
+          variant,
+          quantity: safeQty,
+          unit_price: cup.price
+        }
+      };
+    });
+  };
+
   const getQuantityForVariant = (cupId: number, variant: string) => {
     return cartItems[`${cupId}-${variant}`]?.quantity || 0;
   };
@@ -328,46 +350,71 @@ export default function CupShop({ onBackToMap }: CupShopProps) {
                             const variant = variants[0];
                             const qty = getQuantityForVariant(cup.id, variant);
                             return (
-                              <div className={`rounded-2xl border p-3 flex items-center justify-between transition-all ${
+                              <div className={`rounded-2xl border p-3.5 space-y-3 transition-all ${
                                 qty > 0
-                                  ? 'border-emerald-600 bg-emerald-50/60 ring-2 ring-emerald-500/20'
-                                  : 'border-slate-200 bg-slate-50/50'
+                                  ? 'border-emerald-600 bg-emerald-50/70 ring-2 ring-emerald-500/20'
+                                  : 'border-slate-200 bg-slate-50/70'
                               }`}>
-                                <div className="flex items-center gap-2">
-                                  <CupSoda className="w-4 h-4 text-emerald-600" />
-                                  <span className="text-xs font-bold text-slate-800">
-                                    จำนวน ({variant})
-                                  </span>
-                                </div>
-                                <div className="flex items-center gap-2">
-                                  {qty > 0 ? (
-                                    <>
-                                      <button
-                                        type="button"
-                                        onClick={() => updateQuantity(cup, variant, -1)}
-                                        className="w-7 h-7 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 flex items-center justify-center font-bold cursor-pointer"
-                                      >
-                                        <Minus className="w-3.5 h-3.5" />
-                                      </button>
-                                      <span className="w-8 text-center font-extrabold text-emerald-700 text-sm">
-                                        {qty}
-                                      </span>
-                                      <button
-                                        type="button"
-                                        onClick={() => updateQuantity(cup, variant, 1)}
-                                        className="w-7 h-7 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center font-bold cursor-pointer"
-                                      >
-                                        <Plus className="w-3.5 h-3.5" />
-                                      </button>
-                                    </>
-                                  ) : (
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <div className="flex items-center gap-2">
+                                    <CupSoda className="w-4 h-4 text-emerald-600" />
+                                    <span className="text-xs font-bold text-slate-800">
+                                      จำนวนที่ต้องการสั่ง (ใบ)
+                                    </span>
+                                  </div>
+
+                                  {/* Always-visible Stepper + Direct Number Input */}
+                                  <div className="flex items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => updateQuantity(cup, variant, -1)}
+                                      disabled={qty <= 0}
+                                      aria-label="ลดจำนวน"
+                                      className="w-9 h-9 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 disabled:opacity-40 text-slate-700 flex items-center justify-center font-bold cursor-pointer shadow-2xs"
+                                    >
+                                      <Minus className="w-4 h-4" />
+                                    </button>
+                                    <input
+                                      type="number"
+                                      min={0}
+                                      max={999}
+                                      value={qty}
+                                      onChange={(e) => setExactQuantity(cup, variant, parseInt(e.target.value, 10))}
+                                      aria-label="ใส่จำนวนแก้ว"
+                                      className="w-16 h-9 text-center font-extrabold text-emerald-800 text-base bg-white border border-emerald-300 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none"
+                                    />
                                     <button
                                       type="button"
                                       onClick={() => updateQuantity(cup, variant, 1)}
-                                      className="px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-all cursor-pointer shadow-xs"
+                                      aria-label="เพิ่มจำนวน"
+                                      className="w-9 h-9 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center font-bold cursor-pointer shadow-xs"
                                     >
-                                      + เพิ่มลงตะกร้า
+                                      <Plus className="w-4 h-4" />
                                     </button>
+                                  </div>
+                                </div>
+
+                                {/* Quick-pick Quantity Buttons */}
+                                <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-200/70">
+                                  <span className="text-[11px] text-slate-500 mr-1">เลือกด่วน:</span>
+                                  {[1, 2, 3, 5, 10].map(preset => (
+                                    <button
+                                      key={preset}
+                                      type="button"
+                                      onClick={() => setExactQuantity(cup, variant, preset)}
+                                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer border ${
+                                        qty === preset
+                                          ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                                          : 'bg-white text-slate-700 border-slate-200 hover:border-emerald-400 hover:text-emerald-700'
+                                      }`}
+                                    >
+                                      {preset} ใบ
+                                    </button>
+                                  ))}
+                                  {qty > 0 && (
+                                    <span className="ml-auto text-xs font-extrabold text-emerald-700">
+                                      รวม {(qty * cup.price).toLocaleString()} บาท
+                                    </span>
                                   )}
                                 </div>
                               </div>

@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v1.3.9';
+export const APP_VERSION = 'v1.3.10';
 export const APP_RELEASE_DATE = '2026-12-05';
 
 export interface VersionHistoryItem {
@@ -8,6 +8,13 @@ export interface VersionHistoryItem {
 }
 
 export const VERSION_HISTORY: VersionHistoryItem[] = [
+  {
+    version: 'v1.3.10',
+    date: '2026-12-05',
+    changes: [
+      'ปรับปรุงส่วนเลือกจำนวนสั่งซื้อแก้ว (CupShop) ให้แสดงปุ่ม - / + และช่องพิมพ์ตัวเลขจำนวนใบชัดเจนตลอดเวลา พร้อมปุ่มเลือกด่วน (1, 2, 3, 5, 10 ใบ) และยอดรวมทันที'
+    ]
+  },
   {
     version: 'v1.3.9',
     date: '2026-12-05',
