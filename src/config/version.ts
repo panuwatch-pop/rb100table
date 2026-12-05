@@ -1,5 +1,5 @@
-export const APP_VERSION = 'v1.3.7';
-export const APP_RELEASE_DATE = '2026-11-20';
+export const APP_VERSION = 'v1.3.8';
+export const APP_RELEASE_DATE = '2026-12-05';
 
 export interface VersionHistoryItem {
   version: string;
@@ -8,6 +8,15 @@ export interface VersionHistoryItem {
 }
 
 export const VERSION_HISTORY: VersionHistoryItem[] = [
+  {
+    version: 'v1.3.8',
+    date: '2026-12-05',
+    changes: [
+      'เพิ่มระบบสั่งซื้อ / จองแก้วที่ระลึก สำหรับงาน 2 มีนาคม 2570 (แท็บเมนูใหม่บน Navbar พร้อมหน้าร้าน CupShop แสดงภาพด้านหน้า-หลัง และ QR PromptPay)',
+      'เพิ่มระบบหลังบ้าน Admin สำหรับจัดการออเดอร์แก้ว, เพิ่มออเดอร์แก้วด้วยตนเอง, Export CSV แก้ว และจัดการแบบแก้ว/อัปโหลดรูปภาพ (CupModelsManager)',
+      'เพิ่มตารางฐานข้อมูล cup_types และ cup_orders ใน SQLite พร้อมการตั้งค่าค่าจัดส่งแก้ว (cup_shipping_fee) และการแจ้งเตือนผ่าน LINE Notification'
+    ]
+  },
   {
     version: 'v1.3.7',
     date: '2026-11-20',

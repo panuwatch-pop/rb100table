@@ -146,6 +146,39 @@ function initSchema(db: DatabaseSync) {
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS cup_types (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      description TEXT,
+      price INTEGER NOT NULL DEFAULT 300,
+      image_front TEXT,
+      image_back TEXT,
+      variants_json TEXT NOT NULL DEFAULT '["มาตรฐาน"]',
+      is_active INTEGER NOT NULL DEFAULT 1,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS cup_orders (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      order_code TEXT UNIQUE NOT NULL,
+      customer_name TEXT NOT NULL,
+      customer_phone TEXT NOT NULL,
+      customer_batch TEXT,
+      delivery_type TEXT NOT NULL DEFAULT 'pickup',
+      delivery_address TEXT,
+      shipping_fee INTEGER NOT NULL DEFAULT 0,
+      items_json TEXT NOT NULL,
+      total_quantity INTEGER NOT NULL DEFAULT 1,
+      total_price INTEGER NOT NULL DEFAULT 0,
+      payment_status TEXT NOT NULL DEFAULT 'unpaid',
+      slip_url TEXT,
+      order_status TEXT NOT NULL DEFAULT 'pending',
+      note TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
   `);
 
   // Check if tables need seeding
@@ -201,6 +234,7 @@ function initSchema(db: DatabaseSync) {
     table_default_deposit: '1000',
     early_bird_table_price: '7000',
     shirt_shipping_fee: '50',
+    cup_shipping_fee: '50',
     promptpay_number: '3101500616030',
     promptpay_name: 'นาย ศุภชัย พร้อมจิตต์',
     promptpay_bank: 'ธนาคารกรุงไทย',
@@ -263,6 +297,27 @@ function initSchema(db: DatabaseSync) {
     } catch (migErr) {
       console.warn('Migration shirt_types warning:', migErr);
     }
+  }
+
+  // Seed default cup types if missing
+  const cupCountRow = db.prepare('SELECT COUNT(*) as count FROM cup_types').get() as { count: number };
+  if (cupCountRow.count === 0) {
+    const insertCup = db.prepare(`
+      INSERT INTO cup_types (name, description, price, image_front, image_back, variants_json, is_active, sort_order, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    const now = new Date().toISOString();
+    insertCup.run(
+      'แก้วเก็บความเย็น สำหรับงาน 2 มีนาคม 2570',
+      'แก้วสแตนเลสเก็บอุณหภูมิ สกรีนลายที่ระลึกงาน 2 มีนาคม 2570 แข็งแรง ทนทาน เก็บความเย็นได้ยาวนาน',
+      300,
+      '/cup_front.svg',
+      '/cup_back.svg',
+      JSON.stringify(['มาตรฐาน']),
+      1,
+      1,
+      now
+    );
   }
 }
 
@@ -1044,5 +1099,277 @@ export function cancelShirtOrder(id: number) {
   const now = new Date().toISOString();
   db.prepare(`UPDATE shirt_orders SET order_status = 'cancelled', updated_at = ? WHERE id = ?`).run(now, id);
   db.prepare('INSERT INTO activity_logs (action, details, created_at) VALUES (?, ?, ?)').run('SHIRT_ORDER_CANCELLED', `ยกเลิกออเดอร์เสื้อ #${id}`, now);
+  return true;
+}
+
+// Cup System Types & Database Operations
+export interface CupType {
+  id: number;
+  name: string;
+  description: string;
+  price: number;
+  image_front: string;
+  image_back: string;
+  variants_json: string;
+  is_active: number;
+  sort_order: number;
+  created_at: string;
+}
+
+export interface CupOrderItem {
+  cup_type_id: number;
+  cup_name: string;
+  variant: string;
+  quantity: number;
+  unit_price: number;
+  subtotal: number;
+}
+
+export interface CupOrder {
+  id: number;
+  order_code: string;
+  customer_name: string;
+  customer_phone: string;
+  customer_batch?: string | null;
+  delivery_type: 'pickup' | 'delivery';
+  delivery_address?: string | null;
+  shipping_fee: number;
+  items_json: string;
+  items?: CupOrderItem[];
+  total_quantity: number;
+  total_price: number;
+  payment_status: 'unpaid' | 'paid';
+  slip_url?: string | null;
+  order_status: 'pending' | 'confirmed' | 'shipping' | 'shipped' | 'delivered' | 'completed' | 'cancelled';
+  note?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export function getCupTypes(): CupType[] {
+  const db = getDb();
+  return db.prepare('SELECT * FROM cup_types WHERE is_active = 1 ORDER BY sort_order ASC, id ASC').all() as unknown as CupType[];
+}
+
+export function getAllCupTypesAdmin(): CupType[] {
+  const db = getDb();
+  return db.prepare('SELECT * FROM cup_types ORDER BY sort_order ASC, id ASC').all() as unknown as CupType[];
+}
+
+export function createCupType(data: {
+  name: string;
+  description?: string;
+  price: number;
+  image_front?: string;
+  image_back?: string;
+  variants_json?: string;
+  is_active?: number;
+}): CupType {
+  const db = getDb();
+  const now = new Date().toISOString();
+  const defaultVariants = JSON.stringify(['มาตรฐาน']);
+  const result = db.prepare(`
+    INSERT INTO cup_types (name, description, price, image_front, image_back, variants_json, is_active, sort_order, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)
+  `).run(
+    data.name,
+    data.description || '',
+    data.price || 300,
+    data.image_front || '/cup_front.svg',
+    data.image_back || '/cup_back.svg',
+    data.variants_json || defaultVariants,
+    data.is_active ?? 1,
+    now
+  );
+  return db.prepare('SELECT * FROM cup_types WHERE id = ?').get(result.lastInsertRowid) as unknown as CupType;
+}
+
+export function updateCupType(id: number, data: {
+  name?: string;
+  description?: string;
+  price?: number;
+  image_front?: string;
+  image_back?: string;
+  variants_json?: string;
+  is_active?: number;
+  sort_order?: number;
+}): CupType {
+  const db = getDb();
+  const current = db.prepare('SELECT * FROM cup_types WHERE id = ?').get(id) as any;
+  if (!current) throw new Error(`ไม่พบแบบแก้ว ID ${id}`);
+
+  const name = data.name !== undefined ? data.name : current.name;
+  const description = data.description !== undefined ? data.description : current.description;
+  const price = data.price !== undefined ? data.price : current.price;
+  const imageFront = data.image_front !== undefined ? data.image_front : current.image_front;
+  const imageBack = data.image_back !== undefined ? data.image_back : current.image_back;
+  const variantsJson = data.variants_json !== undefined ? data.variants_json : current.variants_json;
+  const isActive = data.is_active !== undefined ? data.is_active : current.is_active;
+  const sortOrder = data.sort_order !== undefined ? data.sort_order : current.sort_order;
+
+  db.prepare(`
+    UPDATE cup_types
+    SET name = ?, description = ?, price = ?, image_front = ?, image_back = ?, variants_json = ?, is_active = ?, sort_order = ?
+    WHERE id = ?
+  `).run(name, description, price, imageFront, imageBack, variantsJson, isActive, sortOrder, id);
+
+  return db.prepare('SELECT * FROM cup_types WHERE id = ?').get(id) as unknown as CupType;
+}
+
+export function deleteCupType(id: number) {
+  const db = getDb();
+  db.prepare('DELETE FROM cup_types WHERE id = ?').run(id);
+}
+
+export function createCupOrder(data: {
+  customer_name: string;
+  customer_phone: string;
+  customer_batch?: string;
+  delivery_type: 'pickup' | 'delivery';
+  delivery_address?: string;
+  shipping_fee?: number;
+  items: CupOrderItem[];
+  payment_status?: 'unpaid' | 'paid';
+  slip_url?: string;
+  note?: string;
+}): CupOrder {
+  const db = getDb();
+  const now = new Date().toISOString();
+  const dateStr = new Date().toISOString().slice(2, 10).replace(/-/g, '');
+  const randomSuffix = Math.floor(1000 + Math.random() * 9000);
+  const orderCode = `CUP-${dateStr}-${randomSuffix}`;
+
+  const totalQuantity = data.items.reduce((sum, item) => sum + (Number(item.quantity) || 0), 0);
+  const itemsSubtotal = data.items.reduce((sum, item) => sum + (Number(item.subtotal) || 0), 0);
+  const shippingFee = data.delivery_type === 'delivery' ? (Number(data.shipping_fee) || 50) : 0;
+  const totalPrice = itemsSubtotal + shippingFee;
+
+  db.exec('BEGIN TRANSACTION');
+  try {
+    const insert = db.prepare(`
+      INSERT INTO cup_orders (
+        order_code, customer_name, customer_phone, customer_batch,
+        delivery_type, delivery_address, shipping_fee, items_json,
+        total_quantity, total_price, payment_status, slip_url,
+        order_status, note, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+
+    insert.run(
+      orderCode,
+      data.customer_name.trim(),
+      data.customer_phone.trim(),
+      data.customer_batch ? data.customer_batch.trim() : null,
+      data.delivery_type,
+      data.delivery_type === 'delivery' ? (data.delivery_address || '').trim() : null,
+      shippingFee,
+      JSON.stringify(data.items),
+      totalQuantity,
+      totalPrice,
+      data.payment_status || 'unpaid',
+      data.slip_url || null,
+      'pending',
+      data.note ? data.note.trim() : null,
+      now,
+      now
+    );
+
+    db.prepare(`
+      INSERT INTO activity_logs (action, details, created_at)
+      VALUES (?, ?, ?)
+    `).run('CUP_ORDER_CREATED', `ออเดอร์แก้ว ${orderCode} โดยคุณ ${data.customer_name} (${totalQuantity} ใบ รวม ${totalPrice} บ.)`, now);
+
+    db.exec('COMMIT');
+
+    const created = db.prepare('SELECT * FROM cup_orders WHERE order_code = ?').get(orderCode) as unknown as CupOrder;
+    if (created && created.items_json) {
+      try {
+        created.items = JSON.parse(created.items_json);
+      } catch {
+        created.items = [];
+      }
+    }
+    return created;
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+}
+
+export function getAllCupOrders(): CupOrder[] {
+  const db = getDb();
+  const rows = db.prepare('SELECT * FROM cup_orders ORDER BY id DESC').all() as unknown as CupOrder[];
+  return rows.map(r => {
+    let parsedItems: CupOrderItem[] = [];
+    try {
+      if (r.items_json) parsedItems = JSON.parse(r.items_json);
+    } catch {}
+    return { ...r, items: parsedItems };
+  });
+}
+
+export function getCupOrderSummary() {
+  const orders = getAllCupOrders();
+  
+  const totalOrders = orders.length;
+  let totalCups = 0;
+  let totalSales = 0;
+  let paidSales = 0;
+  let unpaidSales = 0;
+
+  const modelCounts: Record<string, number> = {};
+
+  for (const o of orders) {
+    if (o.order_status === 'cancelled') continue;
+    totalCups += o.total_quantity;
+    totalSales += o.total_price;
+    if (o.payment_status === 'paid') {
+      paidSales += o.total_price;
+    } else {
+      unpaidSales += o.total_price;
+    }
+
+    if (o.items && Array.isArray(o.items)) {
+      for (const it of o.items) {
+        const q = Number(it.quantity) || 0;
+        const modelName = it.cup_name || 'แก้วที่ระลึก';
+        modelCounts[modelName] = (modelCounts[modelName] || 0) + q;
+      }
+    }
+  }
+
+  return {
+    total_orders: totalOrders,
+    total_cups: totalCups,
+    total_sales: totalSales,
+    total_revenue: totalSales,
+    paid_sales: paidSales,
+    unpaid_sales: unpaidSales,
+    model_breakdown: modelCounts
+  };
+}
+
+export function updateCupOrderStatus(id: number, data: {
+  payment_status?: 'unpaid' | 'paid';
+  order_status?: 'pending' | 'confirmed' | 'shipping' | 'shipped' | 'delivered' | 'completed' | 'cancelled';
+}) {
+  const db = getDb();
+  const now = new Date().toISOString();
+  db.prepare(`
+    UPDATE cup_orders
+    SET payment_status = COALESCE(?, payment_status),
+        order_status = COALESCE(?, order_status),
+        updated_at = ?
+    WHERE id = ?
+  `).run(data.payment_status || null, data.order_status || null, now, id);
+
+  return db.prepare('SELECT * FROM cup_orders WHERE id = ?').get(id) as unknown as CupOrder;
+}
+
+export function cancelCupOrder(id: number) {
+  const db = getDb();
+  const now = new Date().toISOString();
+  db.prepare(`UPDATE cup_orders SET order_status = 'cancelled', updated_at = ? WHERE id = ?`).run(now, id);
+  db.prepare('INSERT INTO activity_logs (action, details, created_at) VALUES (?, ?, ?)').run('CUP_ORDER_CANCELLED', `ยกเลิกออเดอร์แก้ว #${id}`, now);
   return true;
 }

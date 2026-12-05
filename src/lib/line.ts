@@ -294,7 +294,7 @@ export async function testLineConnection() {
   return sendLineMessage([textMessage]);
 }
 
-export async function notifyNewShirtOrder(data: {
+interface MerchOrderNotifyData {
   orderCode: string;
   customerName: string;
   customerPhone: string;
@@ -305,11 +305,16 @@ export async function notifyNewShirtOrder(data: {
   totalQuantity: number;
   totalPrice: number;
   paymentStatus: 'unpaid' | 'paid';
-}) {
+}
+
+async function notifyNewMerchOrder(
+  data: MerchOrderNotifyData,
+  opts: { emoji: string; label: string; unit: string }
+) {
   const isPaid = data.paymentStatus === 'paid';
   const flexMessage = {
     type: 'flex',
-    altText: `👕 มีการสั่งจองเสื้อสำหรับงาน 2 มีนาคม 2570: ${data.orderCode} (${data.customerName})`,
+    altText: `${opts.emoji} มีการสั่งจอง${opts.label}สำหรับงาน 2 มีนาคม 2570: ${data.orderCode} (${data.customerName})`,
     contents: {
       type: 'bubble',
       size: 'mega',
@@ -321,7 +326,7 @@ export async function notifyNewShirtOrder(data: {
         contents: [
           {
             type: 'text',
-            text: '👕 มีการสั่งจองเสื้อ (งาน 2 มีนาคม 2570)!',
+            text: `${opts.emoji} มีการสั่งจอง${opts.label} (งาน 2 มีนาคม 2570)!`,
             weight: 'bold',
             color: '#fbbf24',
             size: 'md'
@@ -363,7 +368,7 @@ export async function notifyNewShirtOrder(data: {
             layout: 'horizontal',
             contents: [
               { type: 'text', text: '📦 รายการ:', color: '#64748b', size: 'sm', flex: 3 },
-              { type: 'text', text: `${data.itemsSummary} (รวม ${data.totalQuantity} ตัว)`, color: '#1e293b', size: 'sm', flex: 7, wrap: true }
+              { type: 'text', text: `${data.itemsSummary} (รวม ${data.totalQuantity} ${opts.unit})`, color: '#1e293b', size: 'sm', flex: 7, wrap: true }
             ]
           },
           {
@@ -396,4 +401,12 @@ export async function notifyNewShirtOrder(data: {
   };
 
   return sendLineMessage([flexMessage]);
+}
+
+export async function notifyNewShirtOrder(data: MerchOrderNotifyData) {
+  return notifyNewMerchOrder(data, { emoji: '👕', label: 'เสื้อ', unit: 'ตัว' });
+}
+
+export async function notifyNewCupOrder(data: MerchOrderNotifyData) {
+  return notifyNewMerchOrder(data, { emoji: '🥤', label: 'แก้ว', unit: 'ใบ' });
 }

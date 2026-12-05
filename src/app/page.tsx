@@ -7,6 +7,7 @@ import TableView from '@/components/TableView';
 import BookingModal from '@/components/BookingModal';
 import AdminModal from '@/components/AdminModal';
 import ShirtShop from '@/components/ShirtShop';
+import CupShop from '@/components/CupShop';
 import { TableItem } from '@/lib/db';
 import initialSeedTables from '@/data/tables_seed.json';
 
@@ -42,7 +43,7 @@ export default function Home() {
     table_default_deposit: 1000
   });
 
-  const [viewMode, setViewMode] = useState<'map' | 'list' | 'shirts'>('map');
+  const [viewMode, setViewMode] = useState<'map' | 'list' | 'shirts' | 'cups'>('map');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedTable, setSelectedTable] = useState<TableItem | null>(null);
   const [isAdminModalOpen, setIsAdminModalOpen] = useState(false);
@@ -276,6 +277,9 @@ export default function Home() {
         )}
         {viewMode === 'shirts' && (
           <ShirtShop onBackToMap={() => setViewMode('map')} />
+        )}
+        {viewMode === 'cups' && (
+          <CupShop onBackToMap={() => setViewMode('map')} />
         )}
       </main>
 

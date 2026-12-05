@@ -11,7 +11,8 @@ import {
   CheckCircle2, 
   Clock, 
   Layers,
-  Shirt
+  Shirt,
+  CupSoda
 } from 'lucide-react';
 
 interface NavbarProps {
@@ -24,8 +25,8 @@ interface NavbarProps {
   };
   eventTitle: string;
   eventSubtitle?: string;
-  viewMode: 'map' | 'list' | 'shirts';
-  onViewModeChange: (mode: 'map' | 'list' | 'shirts') => void;
+  viewMode: 'map' | 'list' | 'shirts' | 'cups';
+  onViewModeChange: (mode: 'map' | 'list' | 'shirts' | 'cups') => void;
   searchQuery: string;
   onSearchChange: (query: string) => void;
   isAdmin: boolean;
@@ -111,6 +112,19 @@ export default function Navbar({
                 <Shirt className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">เสื้อสำหรับงาน 2 มีนาคม 2570</span>
                 <span className="sm:hidden">เสื้อ 2 มี.ค. 70</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onViewModeChange('cups')}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all ${
+                  viewMode === 'cups'
+                    ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-xs font-semibold'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <CupSoda className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">แก้วสำหรับงาน 2 มีนาคม 2570</span>
+                <span className="sm:hidden">แก้ว 2 มี.ค. 70</span>
               </button>
             </div>
 

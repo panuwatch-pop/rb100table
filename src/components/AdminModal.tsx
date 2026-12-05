@@ -5,6 +5,7 @@ import { TableItem } from '@/lib/db';
 import { APP_VERSION } from '@/config/version';
 import { formatThaiDateTime } from '@/lib/date';
 import ShirtModelsManager from '@/components/ShirtModelsManager';
+import CupModelsManager from '@/components/CupModelsManager';
 import { 
   X, 
   ShieldCheck, 
@@ -25,6 +26,7 @@ import {
   Trash2,
   RefreshCw,
   Shirt,
+  CupSoda,
   Truck,
   MapPin,
   Eye,
@@ -83,7 +85,7 @@ export default function AdminModal({
   }, []);
 
   // Tab
-  const [activeTab, setActiveTab] = useState<'reservations' | 'shirts' | 'settings'>('reservations');
+  const [activeTab, setActiveTab] = useState<'reservations' | 'shirts' | 'cups' | 'settings'>('reservations');
 
   // Shirt Orders State
   const [shirtOrders, setShirtOrders] = useState<any[]>([]);
@@ -127,6 +129,45 @@ export default function AdminModal({
   });
   const [manualShirtSubmitting, setManualShirtSubmitting] = useState(false);
   const [shirtImportLoading, setShirtImportLoading] = useState(false);
+
+  // Cup Orders State
+  const [cupOrders, setCupOrders] = useState<any[]>([]);
+  const [cupSummary, setCupSummary] = useState<{
+    total_orders: number;
+    total_cups: number;
+    total_revenue: number;
+    total_sales?: number;
+    model_breakdown?: Record<string, number>;
+  }>({
+    total_orders: 0,
+    total_cups: 0,
+    total_revenue: 0,
+    total_sales: 0,
+    model_breakdown: {}
+  });
+  const [cupLoading, setCupLoading] = useState(false);
+  const [cupSearchQuery, setCupSearchQuery] = useState('');
+  const [cupSubTab, setCupSubTab] = useState<'orders' | 'models'>('orders');
+  const [adminCupTypes, setAdminCupTypes] = useState<any[]>([]);
+  const [cupTypesLoading, setCupTypesLoading] = useState(false);
+
+  // Manual Cup Order Modal State
+  const [showManualCupModal, setShowManualCupModal] = useState(false);
+  const [manualCupForm, setManualCupForm] = useState({
+    customer_name: '',
+    customer_phone: '',
+    customer_batch: '',
+    delivery_type: 'pickup' as 'pickup' | 'delivery',
+    delivery_address: '',
+    cup_type_id: 1,
+    cup_name: 'แก้วเก็บความเย็น สำหรับงาน 2 มีนาคม 2570',
+    variant: 'มาตรฐาน',
+    quantity: 1,
+    unit_price: 300,
+    payment_status: 'paid' as 'unpaid' | 'paid',
+    note: ''
+  });
+  const [manualCupSubmitting, setManualCupSubmitting] = useState(false);
 
   // Settings Form State
   const [settings, setSettings] = useState<Record<string, string>>({});
@@ -184,7 +225,283 @@ export default function AdminModal({
       fetchShirtOrders();
       fetchShirtTypesAdmin();
     }
+    if (isAdmin && isOpen && activeTab === 'cups') {
+      fetchCupOrders();
+      fetchCupTypesAdmin();
+    }
   }, [isAdmin, isOpen, activeTab]);
+
+  const fetchCupOrders = async () => {
+    setCupLoading(true);
+    try {
+      const res = await fetch(`/api/admin/cups/orders?t=${Date.now()}`);
+      const data = await res.json();
+      if (data.success && data.data) {
+        setCupOrders(data.data.orders || []);
+        const s = data.data.summary || {};
+        setCupSummary({
+          total_orders: s.total_orders || 0,
+          total_cups: s.total_cups || 0,
+          total_revenue: s.total_revenue || s.total_sales || 0,
+          model_breakdown: s.model_breakdown || {}
+        });
+      }
+    } catch (err) {
+      console.error('Fetch cup orders error:', err);
+    } finally {
+      setCupLoading(false);
+    }
+  };
+
+  const fetchCupTypesAdmin = async () => {
+    setCupTypesLoading(true);
+    try {
+      const res = await fetch(`/api/admin/cups/types?t=${Date.now()}`);
+      const data = await res.json();
+      if (data.success && data.data) {
+        setAdminCupTypes(data.data.cup_types || []);
+      }
+    } catch (err) {
+      console.error('Fetch cup types error:', err);
+    } finally {
+      setCupTypesLoading(false);
+    }
+  };
+
+  const handleUploadCupImage = async (cupId: number, side: 'front' | 'back', file: File) => {
+    const key = `cup-${cupId}-${side}`;
+    setUploadingImageKey(key);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('folder', 'cups');
+      const upRes = await fetch('/api/upload', {
+        method: 'POST',
+        body: formData
+      });
+      const upData = await upRes.json();
+      if (!upData.success) throw new Error(upData.error || 'อัปโหลดรูปภาพไม่สำเร็จ');
+
+      const updatePayload = side === 'front' ? { image_front: upData.url } : { image_back: upData.url };
+      const res = await fetch(`/api/admin/cups/types/${cupId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(updatePayload)
+      });
+      const data = await res.json();
+      if (!data.success) throw new Error(data.error);
+
+      fetchCupTypesAdmin();
+    } catch (err: any) {
+      alert(err.message || 'เกิดข้อผิดพลาดในการอัปโหลดรูปภาพ');
+    } finally {
+      setUploadingImageKey(null);
+    }
+  };
+
+  const handleSaveCupModel = async (cupId: number, name: string, price: number, description: string, isActive: number) => {
+    try {
+      const res = await fetch(`/api/admin/cups/types/${cupId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, price, description, is_active: isActive })
+      });
+      const data = await res.json();
+      if (!data.success) throw new Error(data.error);
+      alert('บันทึกข้อมูลแบบแก้วเรียบร้อยแล้ว');
+      fetchCupTypesAdmin();
+    } catch (err: any) {
+      alert(err.message || 'เกิดข้อผิดพลาด');
+    }
+  };
+
+  const handleCreateCupModel = async () => {
+    const name = prompt('กรอกชื่อแบบแก้วใหม่:');
+    if (!name || !name.trim()) return;
+    const priceStr = prompt('กำหนดราคาแก้ว (บาท):', '300');
+    if (!priceStr) return;
+    const price = parseInt(priceStr, 10);
+    if (isNaN(price) || price <= 0) {
+      alert('กรุณาระบุราคาตัวเลขที่ถูกต้อง');
+      return;
+    }
+
+    try {
+      const res = await fetch('/api/admin/cups/types', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: name.trim(), price })
+      });
+      const data = await res.json();
+      if (!data.success) throw new Error(data.error);
+      alert('เพิ่มแบบแก้วใหม่เรียบร้อยแล้ว คุณสามารถอัปโหลดรูปภาพได้ทันที');
+      fetchCupTypesAdmin();
+    } catch (err: any) {
+      alert(err.message || 'เกิดข้อผิดพลาด');
+    }
+  };
+
+  const handleDeleteCupModel = async (cupId: number, cupName: string) => {
+    if (!confirm(`คุณต้องการลบแบบแก้ว "${cupName}" ใช่หรือไม่?`)) return;
+    try {
+      const res = await fetch(`/api/admin/cups/types/${cupId}`, {
+        method: 'DELETE'
+      });
+      const data = await res.json();
+      if (!data.success) throw new Error(data.error);
+      fetchCupTypesAdmin();
+    } catch (err: any) {
+      alert(err.message || 'เกิดข้อผิดพลาด');
+    }
+  };
+
+  const handleUpdateCupStatus = async (orderId: number, status: string, paymentStatus?: string) => {
+    try {
+      const res = await fetch(`/api/admin/cups/orders/${orderId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ order_status: status, payment_status: paymentStatus })
+      });
+      const data = await res.json();
+      if (!data.success) throw new Error(data.error);
+      fetchCupOrders();
+    } catch (err: any) {
+      alert(err.message || 'เกิดข้อผิดพลาดในการอัปเดตสถานะ');
+    }
+  };
+
+  const handleCancelCupOrder = async (orderId: number) => {
+    if (!confirm(`คุณต้องการยกเลิกคำสั่งซื้อแก้ว #${orderId} ใช่หรือไม่?`)) return;
+    try {
+      const res = await fetch(`/api/admin/cups/orders/${orderId}`, {
+        method: 'DELETE'
+      });
+      const data = await res.json();
+      if (!data.success) throw new Error(data.error);
+      fetchCupOrders();
+    } catch (err: any) {
+      alert(err.message || 'เกิดข้อผิดพลาด');
+    }
+  };
+
+  const handleExportCupCSV = () => {
+    if (cupOrders.length === 0) {
+      alert('ยังไม่มีข้อมูลออเดอร์แก้วให้ดาวน์โหลด');
+      return;
+    }
+
+    const headers = [
+      'รหัสคำสั่งซื้อ',
+      'ชื่อผู้สั่ง',
+      'เบอร์โทรศัพท์',
+      'รุ่น/ศิษย์เก่า',
+      'วิธีรับสินค้า',
+      'ที่อยู่จัดส่ง',
+      'รายการแก้ว',
+      'จำนวนรวม (ใบ)',
+      'ค่าจัดส่ง (บาท)',
+      'ยอดเงินรวม (บาท)',
+      'สถานะการชำระเงิน',
+      'สถานะออเดอร์',
+      'หมายเหตุ',
+      'วันที่สั่งซื้อ'
+    ];
+
+    const rows = cupOrders.map(o => {
+      const itemsStr = (o.items || []).map((it: any) => `${it.cup_name}${it.variant && it.variant !== 'มาตรฐาน' ? ` (${it.variant})` : ''} x${it.quantity}`).join('; ');
+      return [
+        o.order_code,
+        `"${(o.customer_name || '').replace(/"/g, '""')}"`,
+        `"${o.customer_phone || ''}"`,
+        `"${(o.customer_batch || '').replace(/"/g, '""')}"`,
+        o.delivery_type === 'delivery' ? 'จัดส่งพัสดุ' : 'รับหน้างาน',
+        `"${(o.delivery_address || '').replace(/"/g, '""')}"`,
+        `"${itemsStr.replace(/"/g, '""')}"`,
+        o.total_quantity,
+        o.shipping_fee || 0,
+        o.total_price,
+        o.payment_status === 'paid' ? 'ชำระแล้ว' : 'รอชำระเงิน',
+        o.order_status === 'delivered' ? 'ส่งมอบแล้ว' : o.order_status === 'shipped' ? 'จัดส่งแล้ว' : o.order_status === 'cancelled' ? 'ยกเลิกแล้ว' : 'รอดำเนินการ',
+        `"${(o.note || '').replace(/"/g, '""')}"`,
+        `"${o.created_at ? formatThaiDateTime(o.created_at) : '-'}"`
+      ];
+    });
+
+    const csvContent = '\uFEFF' + [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', `รายงานออเดอร์แก้ว_${new Date().toISOString().slice(0, 10)}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  const handleCreateManualCupOrder = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!manualCupForm.customer_name.trim() || !manualCupForm.customer_phone.trim()) {
+      alert('กรุณากรอกชื่อและเบอร์โทรศัพท์');
+      return;
+    }
+    setManualCupSubmitting(true);
+    try {
+      const selectedType = adminCupTypes.find(t => t.id === Number(manualCupForm.cup_type_id)) || adminCupTypes[0];
+      const cupName = selectedType ? selectedType.name : manualCupForm.cup_name;
+      const unitPrice = selectedType ? selectedType.price : 300;
+      const qty = Number(manualCupForm.quantity) || 1;
+
+      const payload = {
+        customer_name: manualCupForm.customer_name.trim(),
+        customer_phone: manualCupForm.customer_phone.trim(),
+        customer_batch: manualCupForm.customer_batch.trim(),
+        delivery_type: manualCupForm.delivery_type,
+        delivery_address: manualCupForm.delivery_address.trim(),
+        payment_status: manualCupForm.payment_status,
+        note: manualCupForm.note.trim() ? `[แอดมินบันทึก] ${manualCupForm.note.trim()}` : '[แอดมินบันทึก]',
+        items: [
+          {
+            cup_type_id: Number(manualCupForm.cup_type_id),
+            cup_name: cupName,
+            variant: manualCupForm.variant || 'มาตรฐาน',
+            quantity: qty,
+            unit_price: unitPrice,
+            subtotal: qty * unitPrice
+          }
+        ]
+      };
+
+      const res = await fetch('/api/cups', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (!data.success) throw new Error(data.error || 'บันทึกออเดอร์แก้วไม่สำเร็จ');
+
+      alert('บันทึกออเดอร์แก้วสำเร็จ!');
+      setShowManualCupModal(false);
+      setManualCupForm({
+        customer_name: '',
+        customer_phone: '',
+        customer_batch: '',
+        delivery_type: 'pickup',
+        delivery_address: '',
+        cup_type_id: 1,
+        cup_name: 'แก้วเก็บความเย็น สำหรับงาน 2 มีนาคม 2570',
+        variant: 'มาตรฐาน',
+        quantity: 1,
+        unit_price: 300,
+        payment_status: 'paid',
+        note: ''
+      });
+      fetchCupOrders();
+    } catch (err: any) {
+      alert(err.message || 'เกิดข้อผิดพลาดในการบันทึกออเดอร์');
+    } finally {
+      setManualCupSubmitting(false);
+    }
+  };
 
   const handleUploadShirtImage = async (shirtId: number, side: 'front' | 'back', file: File) => {
     const key = `${shirtId}-${side}`;
@@ -991,6 +1308,19 @@ export default function AdminModal({
 
                 <button
                   type="button"
+                  onClick={() => setActiveTab('cups')}
+                  className={`py-3 border-b-2 transition-all flex items-center gap-1.5 ${
+                    activeTab === 'cups'
+                      ? 'border-emerald-600 text-emerald-600'
+                      : 'border-transparent text-slate-500 hover:text-slate-900'
+                  }`}
+                >
+                  <CupSoda className="w-4 h-4" />
+                  <span>ออเดอร์แก้ว ({cupOrders.length})</span>
+                </button>
+
+                <button
+                  type="button"
                   onClick={() => setActiveTab('settings')}
                   className={`py-3 border-b-2 transition-all flex items-center gap-1.5 ${
                     activeTab === 'settings'
@@ -1485,6 +1815,316 @@ export default function AdminModal({
                 />
               )}
             </div>
+          ) : activeTab === 'cups' ? (
+            /* TAB 2.5: CUP ORDERS & MODELS MANAGEMENT */
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setCupSubTab('orders')}
+                    className={`px-3 py-1.5 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer ${
+                      cupSubTab === 'orders'
+                        ? 'bg-emerald-600 text-white shadow-xs'
+                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                    }`}
+                  >
+                    <Package className="w-3.5 h-3.5" />
+                    <span>รายการออเดอร์แก้ว ({cupOrders?.length || 0})</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setCupSubTab('models')}
+                    className={`px-3 py-1.5 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer ${
+                      cupSubTab === 'models'
+                        ? 'bg-emerald-600 text-white shadow-xs'
+                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                    }`}
+                  >
+                    <CupSoda className="w-3.5 h-3.5" />
+                    <span>จัดการแบบแก้วและรูปภาพ ({adminCupTypes?.length || 0})</span>
+                  </button>
+                </div>
+
+                {cupSubTab === 'orders' && (
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setShowManualCupModal(true)}
+                      className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 transition-all shadow-xs cursor-pointer"
+                    >
+                      <PlusCircle className="w-3.5 h-3.5" />
+                      <span>เพิ่มออเดอร์แก้ว</span>
+                    </button>
+                  </div>
+                )}
+
+                {cupSubTab === 'models' && (
+                  <button
+                    type="button"
+                    onClick={handleCreateCupModel}
+                    className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 transition-all shadow-xs cursor-pointer"
+                  >
+                    <PlusCircle className="w-3.5 h-3.5" />
+                    <span>เพิ่มแบบแก้วใหม่</span>
+                  </button>
+                )}
+              </div>
+
+              {cupSubTab === 'orders' ? (
+                <>
+                  {/* Summary Cards */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                    <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-xs">
+                      <span className="text-slate-500 text-[11px]">ยอดคำสั่งซื้อทั้งหมด</span>
+                      <div className="text-base font-bold text-emerald-700 mt-0.5">
+                        {cupSummary?.total_orders ?? 0} รายการ
+                      </div>
+                    </div>
+                    <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-xs">
+                      <span className="text-slate-500 text-[11px]">จำนวนแก้วทั้งหมด</span>
+                      <div className="text-base font-bold text-teal-700 mt-0.5">
+                        {cupSummary?.total_cups ?? 0} ใบ
+                      </div>
+                    </div>
+                    <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-xs">
+                      <span className="text-slate-500 text-[11px]">ยอดเงินรวมทั้งหมด</span>
+                      <div className="text-base font-bold text-emerald-700 mt-0.5">
+                        {((cupSummary?.total_revenue ?? cupSummary?.total_sales) ?? 0).toLocaleString()} บาท
+                      </div>
+                    </div>
+                    <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-xs flex flex-col justify-between">
+                      <span className="text-slate-500 text-[11px]">ส่งออกข้อมูล</span>
+                      <button
+                        type="button"
+                        onClick={handleExportCupCSV}
+                        className="mt-1 flex items-center justify-center gap-1.5 py-1.5 px-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold text-xs transition-all shadow-xs cursor-pointer"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>Export CSV แก้ว</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Model Breakdown Card */}
+                  {cupSummary?.model_breakdown && Object.keys(cupSummary.model_breakdown).length > 0 && (
+                    <div className="p-3.5 bg-gradient-to-r from-emerald-50 to-teal-50 rounded-2xl border border-emerald-200 text-xs space-y-2">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-1.5 font-bold text-emerald-950">
+                          <Package className="w-4 h-4 text-emerald-600" />
+                          <span>สรุปยอดจำนวนแก้วแยกตามรุ่น:</span>
+                        </div>
+                        <span className="text-[11px] text-emerald-700 font-semibold">
+                          รวมทั้งสิ้น {cupSummary?.total_cups ?? 0} ใบ
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        {Object.entries(cupSummary.model_breakdown).map(([modelName, count]) => (
+                          <div
+                            key={modelName}
+                            className="px-3 py-1.5 bg-white border border-emerald-200 rounded-xl shadow-2xs flex items-center gap-2"
+                          >
+                            <span className="font-bold text-slate-700 text-xs">{modelName}</span>
+                            <span className="px-1.5 py-0.5 bg-emerald-100 text-emerald-800 rounded font-black text-xs">
+                              {count}
+                            </span>
+                            <span className="text-[10px] text-slate-400">ใบ</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Search and Action Bar */}
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="relative w-full sm:w-72 text-xs">
+                      <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={cupSearchQuery}
+                        onChange={(e) => setCupSearchQuery(e.target.value)}
+                        placeholder="ค้นหาชื่อ, เบอร์โทร, หรือรหัสออเดอร์..."
+                        className="w-full pl-8 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:ring-2 focus:ring-emerald-500 outline-none"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={fetchCupOrders}
+                      disabled={cupLoading}
+                      className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${cupLoading ? 'animate-spin' : ''}`} />
+                      <span>รีเฟรชข้อมูล</span>
+                    </button>
+                  </div>
+
+                  {/* Orders Table */}
+                  <div className="border border-slate-200 rounded-2xl overflow-hidden bg-white shadow-xs">
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold text-[11px] uppercase tracking-wider">
+                          <tr>
+                            <th className="py-3 px-3">รหัสออเดอร์</th>
+                            <th className="py-3 px-3">ผู้สั่งจอง</th>
+                            <th className="py-3 px-3">การจัดส่ง</th>
+                            <th className="py-3 px-3">รายการแก้ว</th>
+                            <th className="py-3 px-3 text-right">ยอดรวม</th>
+                            <th className="py-3 px-3 text-center">สลิป</th>
+                            <th className="py-3 px-3 text-center">ชำระเงิน</th>
+                            <th className="py-3 px-3 text-center">สถานะออเดอร์</th>
+                            <th className="py-3 px-3 text-center">วันที่/เวลาสั่ง</th>
+                            <th className="py-3 px-3 text-center">จัดการ</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {cupOrders
+                            .filter((o) => {
+                              if (!cupSearchQuery) return true;
+                              const q = cupSearchQuery.toLowerCase();
+                              return (
+                                o.order_code?.toLowerCase().includes(q) ||
+                                o.customer_name?.toLowerCase().includes(q) ||
+                                o.customer_phone?.includes(q) ||
+                                o.customer_batch?.toLowerCase().includes(q)
+                              );
+                            })
+                            .map((o) => (
+                              <tr key={o.id} className="hover:bg-slate-50/70 transition-all">
+                                <td className="py-3 px-3 font-mono font-bold text-slate-900">
+                                  {o.order_code}
+                                </td>
+                                <td className="py-3 px-3">
+                                  <div className="font-bold text-slate-900">{o.customer_name}</div>
+                                  <div className="text-[11px] text-slate-500">{o.customer_phone}</div>
+                                  {o.customer_batch && (
+                                    <span className="inline-block mt-0.5 px-1.5 py-0.2 rounded text-[10px] bg-slate-100 text-slate-600">
+                                      รุ่น {o.customer_batch}
+                                    </span>
+                                  )}
+                                </td>
+                                <td className="py-3 px-3">
+                                  {o.delivery_type === 'delivery' ? (
+                                    <div className="text-[11px]">
+                                      <span className="font-bold text-blue-700 flex items-center gap-1">
+                                        <Truck className="w-3 h-3" /> จัดส่งปลายทาง
+                                      </span>
+                                      <p className="text-slate-600 text-[10px] line-clamp-2 mt-0.5 max-w-[180px]">
+                                        {o.delivery_address}
+                                      </p>
+                                    </div>
+                                  ) : (
+                                    <span className="font-bold text-emerald-700 flex items-center gap-1 text-[11px]">
+                                      <MapPin className="w-3 h-3" /> รับหน้างาน (ฟรี)
+                                    </span>
+                                  )}
+                                </td>
+                                <td className="py-3 px-3">
+                                  <div className="space-y-1 max-w-[200px]">
+                                    {(o.items || []).map((it: any, idx: number) => (
+                                      <div key={idx} className="flex items-center justify-between text-[11px]">
+                                        <span className="text-slate-700 truncate pr-1">
+                                          {it.cup_name}{it.variant && it.variant !== 'มาตรฐาน' ? ` (${it.variant})` : ''}
+                                        </span>
+                                        <span className="font-bold text-emerald-700 shrink-0">
+                                          x{it.quantity}
+                                        </span>
+                                      </div>
+                                    ))}
+                                    <div className="text-[10px] text-slate-400 pt-0.5 border-t border-slate-100">
+                                      รวม {o.total_quantity || 0} ใบ
+                                      {(o.shipping_fee || 0) > 0 && ` • ค่าส่ง ${o.shipping_fee} บ.`}
+                                    </div>
+                                  </div>
+                                </td>
+                                <td className="py-3 px-3 text-right font-bold text-slate-900">
+                                  {(o.total_price || 0).toLocaleString()} บ.
+                                </td>
+                                <td className="py-3 px-3 text-center">
+                                  {o.slip_url ? (
+                                    <a
+                                      href={o.slip_url}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] hover:bg-emerald-100"
+                                    >
+                                      <Eye className="w-3 h-3" />
+                                      <span>ดูสลิป</span>
+                                    </a>
+                                  ) : (
+                                    <span className="text-[11px] text-slate-400">-</span>
+                                  )}
+                                </td>
+                                <td className="py-3 px-3 text-center">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleUpdateCupStatus(
+                                        o.id,
+                                        o.order_status,
+                                        o.payment_status === 'paid' ? 'unpaid' : 'paid'
+                                      )
+                                    }
+                                    className={`px-2 py-1 rounded-full text-[10px] font-bold cursor-pointer transition-all ${
+                                      o.payment_status === 'paid'
+                                        ? 'bg-emerald-100 text-emerald-800 border border-emerald-200 hover:bg-emerald-200'
+                                        : 'bg-amber-100 text-amber-800 border border-amber-200 hover:bg-amber-200'
+                                    }`}
+                                  >
+                                    {o.payment_status === 'paid' ? '✓ ชำระแล้ว' : '⏳ รอชำระ'}
+                                  </button>
+                                </td>
+                                <td className="py-3 px-3 text-center">
+                                  <select
+                                    value={o.order_status}
+                                    onChange={(e) => handleUpdateCupStatus(o.id, e.target.value)}
+                                    className="text-[11px] bg-slate-50 border border-slate-200 rounded px-1.5 py-1 font-medium text-slate-700 outline-none"
+                                  >
+                                    <option value="pending">รอดำเนินการ</option>
+                                    <option value="shipped">จัดส่งแล้ว</option>
+                                    <option value="delivered">ส่งมอบแล้ว</option>
+                                    <option value="cancelled">ยกเลิก</option>
+                                  </select>
+                                </td>
+                                <td className="py-3 px-3 text-slate-500 text-center whitespace-nowrap text-[11px]">
+                                  {formatThaiDateTime(o.created_at)}
+                                </td>
+                                <td className="py-3 px-3 text-center">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleCancelCupOrder(o.id)}
+                                    title="ยกเลิกออเดอร์นี้"
+                                    className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded transition-all cursor-pointer"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </td>
+                              </tr>
+                            ))}
+                          {cupOrders.length === 0 && (
+                            <tr>
+                              <td colSpan={10} className="py-8 text-center text-slate-400 text-xs">
+                                ยังไม่มีรายการสั่งจองแก้วที่ระลึก
+                              </td>
+                            </tr>
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <CupModelsManager
+                  cupTypes={adminCupTypes}
+                  uploadingKey={uploadingImageKey}
+                  onUploadImage={handleUploadCupImage}
+                  onSaveModel={handleSaveCupModel}
+                  onDeleteModel={handleDeleteCupModel}
+                  onRefresh={fetchCupTypesAdmin}
+                  loading={cupTypesLoading}
+                />
+              )}
+            </div>
           ) : (
                 /* TAB 3: SETTINGS & CONFIGURATION */
                 <form onSubmit={handleSaveSettings} className="max-w-2xl space-y-4 text-xs">
@@ -1675,6 +2315,20 @@ export default function AdminModal({
                           className="w-full px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-900"
                         />
                         <span className="text-[10px] text-slate-500">ค่าส่งกรณีเลือกจัดส่งถึงบ้าน (รับหน้างาน = 0 บ.)</span>
+                      </div>
+                      <div>
+                        <label className="block text-slate-700 font-medium mb-1">
+                          🥤 ค่าจัดส่งพัสดุสำหรับแก้ว (บาท)
+                        </label>
+                        <input
+                          type="number"
+                          min="0"
+                          value={settings.cup_shipping_fee || '50'}
+                          onChange={(e) => setSettings({ ...settings, cup_shipping_fee: e.target.value })}
+                          placeholder="เช่น 50"
+                          className="w-full px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-900"
+                        />
+                        <span className="text-[10px] text-slate-500">ค่าส่งกรณีเลือกจัดส่งแก้วถึงบ้าน (รับหน้างาน = 0 บ.)</span>
                       </div>
                     </div>
 
@@ -1980,6 +2634,173 @@ export default function AdminModal({
                   >
                     <Save className="w-4 h-4" />
                     <span>{manualShirtSubmitting ? 'กำลังบันทึก...' : 'บันทึกออเดอร์'}</span>
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {/* Manual Add Cup Order Modal */}
+        {showManualCupModal && (
+          <div className="fixed inset-0 z-60 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 space-y-4 max-h-[90vh] overflow-y-auto">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                <div className="flex items-center gap-2">
+                  <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                    <CupSoda className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-slate-900 text-sm">เพิ่มรายการออเดอร์แก้วด้วยตนเอง</h3>
+                    <p className="text-[11px] text-slate-500">สำหรับแอดมินบันทึกยอดสั่งจองแก้วจาก LINE / โทรสั่ง</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowManualCupModal(false)}
+                  className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <form onSubmit={handleCreateManualCupOrder} className="space-y-3 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">ชื่อผู้สั่งจอง *</label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="เช่น สมชาย ใจดี"
+                      value={manualCupForm.customer_name}
+                      onChange={e => setManualCupForm({ ...manualCupForm, customer_name: e.target.value })}
+                      className="w-full px-3 py-2 border border-slate-200 rounded-xl font-medium focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">เบอร์โทรศัพท์ *</label>
+                    <input
+                      type="tel"
+                      required
+                      placeholder="เช่น 0812345678"
+                      value={manualCupForm.customer_phone}
+                      onChange={e => setManualCupForm({ ...manualCupForm, customer_phone: e.target.value })}
+                      className="w-full px-3 py-2 border border-slate-200 rounded-xl font-medium focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">รุ่น / ห้อง</label>
+                    <input
+                      type="text"
+                      placeholder="เช่น 100, 107 ห้อง 5"
+                      value={manualCupForm.customer_batch}
+                      onChange={e => setManualCupForm({ ...manualCupForm, customer_batch: e.target.value })}
+                      className="w-full px-3 py-2 border border-slate-200 rounded-xl font-medium focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">แบบแก้ว</label>
+                    <select
+                      value={manualCupForm.cup_type_id}
+                      onChange={e => {
+                        const id = Number(e.target.value);
+                        const sel = adminCupTypes.find(t => t.id === id);
+                        setManualCupForm({
+                          ...manualCupForm,
+                          cup_type_id: id,
+                          cup_name: sel ? sel.name : manualCupForm.cup_name
+                        });
+                      }}
+                      className="w-full px-3 py-2 border border-slate-200 rounded-xl font-medium focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-white"
+                    >
+                      {adminCupTypes.map(t => (
+                        <option key={t.id} value={t.id}>{t.name} ({t.price} บาท)</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">จำนวน (ใบ)</label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={100}
+                      value={manualCupForm.quantity}
+                      onChange={e => setManualCupForm({ ...manualCupForm, quantity: Math.max(1, parseInt(e.target.value, 10) || 1) })}
+                      className="w-full px-3 py-2 border border-slate-200 rounded-xl font-medium focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">วิธีรับสินค้า</label>
+                    <select
+                      value={manualCupForm.delivery_type}
+                      onChange={e => setManualCupForm({ ...manualCupForm, delivery_type: e.target.value as any })}
+                      className="w-full px-3 py-2 border border-slate-200 rounded-xl font-medium focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-white"
+                    >
+                      <option value="pickup">รับเองหน้างาน (ฟรี)</option>
+                      <option value="delivery">จัดส่งพัสดุ (+{settings.cup_shipping_fee || '50'} บาท)</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3">
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">สถานะชำระเงิน</label>
+                    <select
+                      value={manualCupForm.payment_status}
+                      onChange={e => setManualCupForm({ ...manualCupForm, payment_status: e.target.value as any })}
+                      className="w-full px-3 py-2 border border-slate-200 rounded-xl font-medium focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-white"
+                    >
+                      <option value="paid">ชำระแล้ว (Paid)</option>
+                      <option value="unpaid">รอชำระเงิน (Unpaid)</option>
+                    </select>
+                  </div>
+                </div>
+
+                {manualCupForm.delivery_type === 'delivery' && (
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">ที่อยู่จัดส่งพัสดุ</label>
+                    <textarea
+                      rows={2}
+                      placeholder="บ้านเลขที่ ถนน แขวง/ตำบล เขต/อำเภอ จังหวัด รหัสไปรษณีย์"
+                      value={manualCupForm.delivery_address}
+                      onChange={e => setManualCupForm({ ...manualCupForm, delivery_address: e.target.value })}
+                      className="w-full px-3 py-2 border border-slate-200 rounded-xl font-medium focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                    />
+                  </div>
+                )}
+
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">หมายเหตุเพิ่มเติม</label>
+                  <input
+                    type="text"
+                    placeholder="เช่น โอนเข้าบัญชีกรุงไทย, สั่งทางไลน์"
+                    value={manualCupForm.note}
+                    onChange={e => setManualCupForm({ ...manualCupForm, note: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-200 rounded-xl font-medium focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                  />
+                </div>
+
+                <div className="pt-2 flex items-center justify-end gap-2 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => setShowManualCupModal(false)}
+                    className="px-4 py-2 border border-slate-200 text-slate-600 rounded-xl font-semibold hover:bg-slate-50 transition-all cursor-pointer"
+                  >
+                    ยกเลิก
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={manualCupSubmitting}
+                    className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold transition-all shadow-md cursor-pointer flex items-center gap-1.5"
+                  >
+                    <Save className="w-4 h-4" />
+                    <span>{manualCupSubmitting ? 'กำลังบันทึก...' : 'บันทึกออเดอร์แก้ว'}</span>
                   </button>
                 </div>
               </form>
